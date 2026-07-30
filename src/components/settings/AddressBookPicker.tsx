@@ -3,11 +3,13 @@
 import { useState, useEffect, useRef, useMemo } from "react";
 import { useAddressLabel } from "@/hooks/useAddressLabel";
 import { searchEntries, getAddressBook, type AddressEntry } from "@/lib/addressBook";
+import { searchRecipients } from "@/lib/recipients";
 
 export interface AddressBookEntryItem {
   id?: string;
   address: string;
   label: string;
+  source?: "address-book" | "recent-recipient";
 }
 
 export interface AddressBookPickerProps {
@@ -53,22 +55,32 @@ export default function AddressBookPicker({
     fetchServerContacts();
   }, []);
 
-  // Merge server contacts and local address book entries
+  // Merge server contacts, local address book entries, and recent recipients
   const allEntries = useMemo(() => {
     const map = new Map<string, AddressBookEntryItem>();
-    
-    // Server entries first
-    serverEntries.forEach((item) => {
-      map.set(item.address.toLowerCase(), item);
+
+    // Recent recipients first, so the dropdown clearly highlights reused addresses.
+    searchRecipients("").forEach((recipient) => {
+      map.set(recipient.address.toLowerCase(), {
+        address: recipient.address,
+        label: recipient.nickname || recipient.address,
+        source: "recent-recipient",
+      });
     });
 
-    // Local entries
+    // Server entries next
+    serverEntries.forEach((item) => {
+      map.set(item.address.toLowerCase(), { ...item, source: item.source ?? "address-book" });
+    });
+
+    // Local entries last
     const local = getAddressBook();
     local.forEach((loc) => {
       if (!map.has(loc.address.toLowerCase())) {
         map.set(loc.address.toLowerCase(), {
           address: loc.address,
           label: loc.nickname,
+          source: "address-book",
         });
       }
     });
@@ -201,7 +213,7 @@ export default function AddressBookPicker({
               <div className="flex items-center justify-between gap-2">
                 <span className="font-semibold text-gray-200 truncate">{item.label}</span>
                 <span className="text-xs text-indigo-400 shrink-0 font-sans bg-indigo-950 px-1.5 py-0.5 rounded">
-                  Saved Contact
+                  {item.source === "recent-recipient" ? "Recent Recipient" : "Saved Contact"}
                 </span>
               </div>
               <p className="text-xs text-gray-400 font-mono truncate">{item.address}</p>
